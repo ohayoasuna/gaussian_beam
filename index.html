@@ -1,0 +1,1136 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>高斯光束强度分布可视化</title>
+  <script src="https://cdn.plot.ly/plotly-2.32.0.min.js"></script>
+  <style>
+    :root {
+      --bg: #0d1117;
+      --surface: #161b22;
+      --border: #30363d;
+      --accent: #58a6ff;
+      --accent2: #bc8cff;
+      --accent3: #f0883e;
+      --text: #e6edf3;
+      --text-muted: #8b949e;
+      --success: #3fb950;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      background: var(--bg);
+      color: var(--text);
+      font-family: 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', sans-serif;
+      min-height: 100vh;
+    }
+
+    /* ── Header ── */
+    header {
+      background: linear-gradient(135deg, #0d1117 0%, #161b22 100%);
+      border-bottom: 1px solid var(--border);
+      padding: 16px 32px;
+      display: flex;
+      align-items: center;
+      gap: 16px;
+    }
+    .logo {
+      width: 40px; height: 40px;
+      background: radial-gradient(circle, #58a6ff 0%, #bc8cff 60%, transparent 100%);
+      border-radius: 50%;
+      flex-shrink: 0;
+      box-shadow: 0 0 18px #58a6ff66;
+    }
+    header h1 { font-size: 1.35rem; font-weight: 700; letter-spacing: .02em; }
+    header p  { font-size: .8rem; color: var(--text-muted); margin-top: 2px; }
+
+    /* ── Tab bar ── */
+    .tab-bar {
+      display: flex;
+      gap: 0;
+      border-bottom: 1px solid var(--border);
+      background: var(--surface);
+      padding: 0 0 0 300px; /* align with main content */
+    }
+    .tab-btn {
+      padding: 10px 22px;
+      font-size: .82rem;
+      font-weight: 600;
+      color: var(--text-muted);
+      cursor: pointer;
+      border: none;
+      background: none;
+      border-bottom: 2px solid transparent;
+      transition: color .2s, border-color .2s;
+      letter-spacing: .03em;
+    }
+    .tab-btn:hover { color: var(--text); }
+    .tab-btn.active { color: var(--accent); border-bottom-color: var(--accent); }
+    .tab-btn.na-tab.active { color: var(--accent3); border-bottom-color: var(--accent3); }
+
+    /* ── Layout ── */
+    .layout {
+      display: grid;
+      grid-template-columns: 300px 1fr;
+      gap: 0;
+      height: calc(100vh - 115px);
+    }
+
+    /* ── Sidebar ── */
+    aside {
+      background: var(--surface);
+      border-right: 1px solid var(--border);
+      padding: 16px 14px;
+      overflow-y: auto;
+      display: flex;
+      flex-direction: column;
+      gap: 16px;
+    }
+    .section-title {
+      font-size: .68rem;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: .12em;
+      color: var(--text-muted);
+      margin-bottom: 8px;
+    }
+    .section-title.na { color: var(--accent3); }
+    .param-group {
+      background: #0d1117;
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 12px;
+    }
+    .param-group.na-group { border-color: #f0883e44; }
+    .param-row {
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+      margin-bottom: 12px;
+    }
+    .param-row:last-child { margin-bottom: 0; }
+    .param-label {
+      display: flex;
+      justify-content: space-between;
+      font-size: .8rem;
+      color: var(--text-muted);
+    }
+    .param-label span:last-child {
+      color: var(--accent);
+      font-weight: 600;
+      font-family: monospace;
+    }
+    .param-label.na span:last-child { color: var(--accent3); }
+    input[type=range] {
+      -webkit-appearance: none;
+      width: 100%;
+      height: 4px;
+      border-radius: 2px;
+      background: var(--border);
+      outline: none;
+      cursor: pointer;
+    }
+    input[type=range]::-webkit-slider-thumb {
+      -webkit-appearance: none;
+      width: 14px; height: 14px;
+      border-radius: 50%;
+      background: var(--accent);
+      box-shadow: 0 0 6px var(--accent);
+      cursor: pointer;
+    }
+    input[type=range].na-slider::-webkit-slider-thumb {
+      background: var(--accent3);
+      box-shadow: 0 0 6px var(--accent3);
+    }
+    input[type=range]:hover { background: #444c56; }
+
+    /* formula box */
+    .formula-box {
+      background: #0d1117;
+      border: 1px solid var(--border);
+      border-left: 3px solid var(--accent2);
+      border-radius: 8px;
+      padding: 10px 12px;
+      font-size: .76rem;
+      color: var(--text-muted);
+      line-height: 1.7;
+    }
+    .formula-box.na-formula { border-left-color: var(--accent3); }
+    .formula-box .eq {
+      font-family: 'Courier New', monospace;
+      color: var(--text);
+      font-size: .79rem;
+    }
+
+    /* colormap selector */
+    .cmap-grid {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 6px;
+    }
+    .cmap-btn {
+      border: 2px solid transparent;
+      border-radius: 6px;
+      padding: 4px 0;
+      cursor: pointer;
+      font-size: .72rem;
+      text-align: center;
+      color: var(--text);
+      background: var(--border);
+      transition: border-color .2s, transform .15s;
+    }
+    .cmap-btn:hover { transform: scale(1.05); }
+    .cmap-btn.active { border-color: var(--accent); }
+
+    /* preset buttons */
+    .preset-btn {
+      flex: 1;
+      padding: 7px 4px;
+      background: #0d1117;
+      border: 1px solid var(--border);
+      border-radius: 7px;
+      color: var(--text-muted);
+      font-size: .78rem;
+      font-weight: 600;
+      cursor: pointer;
+      transition: all .18s;
+      letter-spacing: .02em;
+    }
+    .preset-btn:hover {
+      border-color: var(--accent3);
+      color: var(--accent3);
+      background: #f0883e11;
+    }
+    .preset-btn.active {
+      background: #f0883e22;
+      border-color: var(--accent3);
+      color: var(--accent3);
+      box-shadow: 0 0 8px #f0883e44;
+    }
+
+    /* update button */
+    .btn-update {
+      width: 100%;
+      padding: 9px;
+      background: linear-gradient(90deg, var(--accent), var(--accent2));
+      border: none;
+      border-radius: 8px;
+      color: #fff;
+      font-size: .88rem;
+      font-weight: 700;
+      cursor: pointer;
+      letter-spacing: .04em;
+      transition: opacity .2s, transform .15s;
+    }
+    .btn-update:hover { opacity: .88; transform: translateY(-1px); }
+    .btn-update:active { transform: translateY(0); }
+
+    /* ── Panel visibility ── */
+    .panel { display: none; }
+    .panel.active { display: contents; }
+    .na-panel-content { display: none; flex-direction: column; gap: 16px; }
+    .na-panel-content.active { display: flex; }
+
+    /* ── Main content ── */
+    main {
+      position: relative;
+      overflow: hidden;
+    }
+    .plot-grid {
+      display: grid;
+      width: 100%;
+      height: 100%;
+      gap: 1px;
+      background: var(--border);
+    }
+    .plot-grid.grid-2x2 {
+      grid-template-rows: 1fr 1fr;
+      grid-template-columns: 1fr 1fr;
+    }
+    .plot-grid.grid-na {
+      grid-template-rows: 1fr 1fr;
+      grid-template-columns: 1fr 1fr;
+    }
+    .plot-cell {
+      background: var(--bg);
+      position: relative;
+      min-height: 0;
+      min-width: 0;
+    }
+    .plot-cell.span2 { grid-column: span 2; }
+    .plot-label {
+      position: absolute;
+      top: 8px; left: 12px;
+      font-size: .68rem;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: .1em;
+      color: var(--text-muted);
+      z-index: 10;
+      pointer-events: none;
+    }
+    .plot-label.na { color: #f0883e99; }
+    .plot-div { width: 100%; height: 100%; }
+
+    /* responsive */
+    @media (max-width: 900px) {
+      .tab-bar { padding-left: 0; }
+      .layout { grid-template-columns: 1fr; grid-template-rows: auto 1fr; height: auto; }
+      aside { height: auto; border-right: none; border-bottom: 1px solid var(--border); }
+      .plot-grid.grid-2x2,
+      .plot-grid.grid-na { grid-template-columns: 1fr; grid-template-rows: repeat(4, 360px); }
+      .plot-cell.span2 { grid-column: span 1; }
+    }
+  </style>
+</head>
+<body>
+
+<header>
+  <div class="logo"></div>
+  <div>
+    <h1>高斯光束强度分布可视化</h1>
+    <p>Gaussian Beam Intensity Distribution — 2D · 3D · NA-Focused Longitudinal Section</p>
+  </div>
+</header>
+
+<!-- Tab bar -->
+<div class="tab-bar">
+  <button class="tab-btn na-tab active" id="tab-na" onclick="switchTab('na')">NA 聚焦纵截面</button>
+  <button class="tab-btn" id="tab-free" onclick="switchTab('free')">自由传播</button>
+</div>
+
+<div class="layout">
+  <!-- ══ Sidebar ══ -->
+  <aside id="sidebar">
+
+    <!-- ── Free propagation params ── -->
+    <div id="free-params">
+      <div>
+        <div class="section-title">光束参数</div>
+        <div class="param-group">
+          <div class="param-row">
+            <div class="param-label"><span>束腰半径 w₀ (μm)</span><span id="lbl-w0">50</span></div>
+            <input type="range" id="sl-w0" min="0.5" max="200" step="0.1" value="50"
+                   oninput="document.getElementById('lbl-w0').textContent=(+this.value).toFixed(1)" />
+          </div>
+          <div class="param-row">
+            <div class="param-label"><span>波长 λ (nm)</span><span id="lbl-lam">632</span></div>
+            <input type="range" id="sl-lam" min="400" max="1064" step="1" value="632"
+                   oninput="document.getElementById('lbl-lam').textContent=this.value" />
+          </div>
+          <div class="param-row">
+            <div class="param-label"><span>传播距离 z (mm)</span><span id="lbl-z">0</span></div>
+            <input type="range" id="sl-z" min="-20" max="20" step="0.1" value="0"
+                   oninput="document.getElementById('lbl-z').textContent=(+this.value).toFixed(1)" />
+          </div>
+          <div class="param-row">
+            <div class="param-label"><span>峰值强度 I₀</span><span id="lbl-i0">1.0</span></div>
+            <input type="range" id="sl-i0" min="0.1" max="5" step="0.1" value="1"
+                   oninput="document.getElementById('lbl-i0').textContent=(+this.value).toFixed(1)" />
+          </div>
+          <div class="param-row">
+            <div class="param-label"><span>椭圆比 ε = wy/wx</span><span id="lbl-eps">1.0</span></div>
+            <input type="range" id="sl-eps" min="0.3" max="3" step="0.05" value="1"
+                   oninput="document.getElementById('lbl-eps').textContent=(+this.value).toFixed(2)" />
+          </div>
+          <div class="param-row">
+            <div class="param-label"><span>光束质量因子 M²</span><span id="lbl-m2f">1.00</span></div>
+            <input type="range" id="sl-m2f" min="1" max="10" step="0.1" value="1"
+                   oninput="document.getElementById('lbl-m2f').textContent=(+this.value).toFixed(2)" />
+          </div>
+        </div>
+      </div>
+
+      <div>
+        <div class="section-title">显示设置</div>
+        <div class="param-group">
+          <div class="param-row">
+            <div class="param-label"><span>网格分辨率</span><span id="lbl-res">100</span></div>
+            <input type="range" id="sl-res" min="40" max="200" step="10" value="100"
+                   oninput="document.getElementById('lbl-res').textContent=this.value" />
+          </div>
+          <div class="param-row">
+            <div class="param-label"><span>显示范围 (×w)</span><span id="lbl-rng">3.0</span></div>
+            <input type="range" id="sl-rng" min="1" max="6" step="0.5" value="3"
+                   oninput="document.getElementById('lbl-rng').textContent=(+this.value).toFixed(1)" />
+          </div>
+        </div>
+      </div>
+
+      <div>
+        <div class="section-title">色彩映射</div>
+        <div class="cmap-grid" id="cmap-grid">
+          <div class="cmap-btn active" data-cmap="Hot">Hot</div>
+          <div class="cmap-btn" data-cmap="Jet">Jet</div>
+          <div class="cmap-btn" data-cmap="Viridis">Viridis</div>
+          <div class="cmap-btn" data-cmap="Plasma">Plasma</div>
+          <div class="cmap-btn" data-cmap="Inferno">Inferno</div>
+          <div class="cmap-btn" data-cmap="RdBu">RdBu</div>
+        </div>
+      </div>
+
+      <div>
+        <div class="section-title">物理公式</div>
+        <div class="formula-box">
+          <div class="eq">I(r,z) = I₀·[w₀/w(z)]²·exp(−2r²/w(z)²)</div>
+          <br/>
+          <div>w(z) = w₀·√(1+(M²·z/z_R)²)</div>
+          <div>z_R = π·w₀²/λ &nbsp;（理想瑞利长度）</div>
+          <div>z_Rᴹ = z_R/M² &nbsp;（实际瑞利长度）</div>
+          <div>远场发散角 θ = M²·λ/(π·w₀)</div>
+          <div>M²=1 为理想高斯光束</div>
+        </div>
+      </div>
+
+      <!-- realtime info injected by JS -->
+      <div id="free-info-placeholder"></div>
+
+      <button class="btn-update" onclick="updateFree()">更新图像</button>
+    </div>
+
+    <!-- ── NA focused params ── -->
+    <div id="na-params" style="display:none; flex-direction:column; gap:16px;">
+
+      <!-- Preset tabs -->
+      <div>
+        <div class="section-title na">预设方案 (λ=1035 nm, M²=1.2)</div>
+        <div style="display:flex;gap:5px;">
+          <button class="preset-btn active" id="preset-0" onclick="applyPreset(0)">
+            NA 0.22
+          </button>
+          <button class="preset-btn" id="preset-1" onclick="applyPreset(1)">
+            NA 0.32
+          </button>
+          <button class="preset-btn" id="preset-2" onclick="applyPreset(2)">
+            NA 0.42
+          </button>
+        </div>
+        <!-- Preset summary card -->
+        <div id="preset-card" style="
+          margin-top:8px;
+          background:#0d1117;
+          border:1px solid #f0883e44;
+          border-left:3px solid var(--accent3);
+          border-radius:8px;
+          padding:10px 12px;
+          font-size:.74rem;
+          color:var(--text-muted);
+          line-height:1.8;
+        "></div>
+      </div>
+
+      <div>
+        <div class="section-title na">聚焦光学参数</div>
+        <div class="param-group na-group">
+          <div class="param-row">
+            <div class="param-label na"><span>数值孔径 NA</span><span id="lbl-na">0.40</span></div>
+            <input type="range" class="na-slider" id="sl-na" min="0.05" max="0.95" step="0.01" value="0.40"
+                   oninput="document.getElementById('lbl-na').textContent=(+this.value).toFixed(2)" />
+          </div>
+          <div class="param-row">
+            <div class="param-label na"><span>折射率 n</span><span id="lbl-n">1.00</span></div>
+            <input type="range" class="na-slider" id="sl-n" min="1.0" max="1.8" step="0.01" value="1.0"
+                   oninput="document.getElementById('lbl-n').textContent=(+this.value).toFixed(2)" />
+          </div>
+          <div class="param-row">
+            <div class="param-label na"><span>入射束腰 w_in (mm)</span><span id="lbl-win">2.0</span></div>
+            <input type="range" class="na-slider" id="sl-win" min="0.5" max="25" step="0.1" value="2.0"
+                   oninput="document.getElementById('lbl-win').textContent=(+this.value).toFixed(1)" />
+          </div>
+          <div class="param-row">
+            <div class="param-label na"><span>波长 λ (nm)</span><span id="lbl-lam2">532</span></div>
+            <input type="range" class="na-slider" id="sl-lam2" min="400" max="1064" step="1" value="532"
+                   oninput="document.getElementById('lbl-lam2').textContent=this.value" />
+          </div>
+          <div class="param-row">
+            <div class="param-label na"><span>峰値强度 I₀</span><span id="lbl-i0na">1.0</span></div>
+            <input type="range" class="na-slider" id="sl-i0na" min="0.1" max="5" step="0.1" value="1"
+                   oninput="document.getElementById('lbl-i0na').textContent=(+this.value).toFixed(1)" />
+          </div>
+          <div class="param-row">
+            <div class="param-label na"><span>光束质量因子 M²</span><span id="lbl-m2na">1.00</span></div>
+            <input type="range" class="na-slider" id="sl-m2na" min="1" max="10" step="0.1" value="1"
+                   oninput="document.getElementById('lbl-m2na').textContent=(+this.value).toFixed(2)" />
+          </div>
+        </div>
+      </div>
+
+      <div>
+        <div class="section-title na">显示设置</div>
+        <div class="param-group na-group">
+          <div class="param-row">
+            <div class="param-label na"><span>z 轴范围 (×z_R)</span><span id="lbl-zrng">4.0</span></div>
+            <input type="range" class="na-slider" id="sl-zrng" min="1" max="10" step="0.5" value="4"
+                   oninput="document.getElementById('lbl-zrng').textContent=(+this.value).toFixed(1)" />
+          </div>
+          <div class="param-row">
+            <div class="param-label na"><span>r 轴范围 (×w_f)</span><span id="lbl-rrng">3.0</span></div>
+            <input type="range" class="na-slider" id="sl-rrng" min="1" max="6" step="0.5" value="3"
+                   oninput="document.getElementById('lbl-rrng').textContent=(+this.value).toFixed(1)" />
+          </div>
+          <div class="param-row">
+            <div class="param-label na"><span>网格分辨率</span><span id="lbl-nares">120</span></div>
+            <input type="range" class="na-slider" id="sl-nares" min="40" max="200" step="10" value="120"
+                   oninput="document.getElementById('lbl-nares').textContent=this.value" />
+          </div>
+        </div>
+      </div>
+
+      <div>
+        <div class="section-title na">色彩映射</div>
+        <div class="cmap-grid" id="cmap-grid-na">
+          <div class="cmap-btn active" data-cmap="Hot">Hot</div>
+          <div class="cmap-btn" data-cmap="Jet">Jet</div>
+          <div class="cmap-btn" data-cmap="Viridis">Viridis</div>
+          <div class="cmap-btn" data-cmap="Plasma">Plasma</div>
+          <div class="cmap-btn" data-cmap="Inferno">Inferno</div>
+          <div class="cmap-btn" data-cmap="RdBu">RdBu</div>
+        </div>
+      </div>
+
+      <div>
+        <div class="section-title na">物理公式</div>
+        <div class="formula-box na-formula">
+          <div>聚焦束腰（近轴近似）：</div>
+          <div class="eq">w_f = M²·λ/(π·NA/n)</div>
+          <br/>
+          <div>焦点附近传播（z 从焦点量起）：</div>
+          <div class="eq">w(z) = w_f·√(1+(z/z_Rᴹ)²)</div>
+          <div class="eq">z_Rᴹ = π·w_f²·n/(M²·λ)</div>
+          <br/>
+          <div>纵截面强度（y=0 截面）：</div>
+          <div class="eq">I(x,z) = I₀·[w_f/w(z)]²·exp(−2x²/w(z)²)</div>
+          <br/>
+          <div>轴上强度（x=0）：</div>
+          <div class="eq">I(0,z) = I₀/[1+(z/z_Rᴹ)²]</div>
+          <br/>
+          <div>收敛/发散半角 θ = NA/n（近轴）</div>
+          <div>注：w_f已含 M²，θ 不再额外乘 M²</div>
+          <div>M²=1 为理想高斯光束</div>
+        </div>
+      </div>
+
+      <!-- realtime info injected by JS -->
+      <div id="na-info-placeholder"></div>
+
+      <!-- ── Quick Reference Table ── -->
+      <div>
+        <div class="section-title na">参数速查 (λ=1035 nm, M²=1.2)</div>
+        <div id="quick-ref-table"></div>
+      </div>
+
+      <button class="btn-update" style="background:linear-gradient(90deg,var(--accent3),var(--accent2));" 
+              onclick="updateNA()">更新图像</button>
+    </div>
+
+  </aside>
+
+  <!-- ══ Main plots ══ -->
+  <main id="main-area">
+
+    <!-- Free propagation grid -->
+    <div class="plot-grid grid-2x2" id="grid-free">
+      <div class="plot-cell">
+        <div class="plot-label">二维强度分布 (XY 截面)</div>
+        <div class="plot-div" id="plot2d"></div>
+      </div>
+      <div class="plot-cell">
+        <div class="plot-label">径向强度剖面</div>
+        <div class="plot-div" id="plotProfile"></div>
+      </div>
+      <div class="plot-cell">
+        <div class="plot-label">三维强度曲面</div>
+        <div class="plot-div" id="plot3dSurface"></div>
+      </div>
+      <div class="plot-cell">
+        <div class="plot-label">三维形貌 (等高线 + 曲面)</div>
+        <div class="plot-div" id="plot3dTopo"></div>
+      </div>
+    </div>
+
+    <!-- NA focused grid (hidden initially) -->
+    <div class="plot-grid grid-na" id="grid-na" style="display:none;">
+      <div class="plot-cell">
+        <div class="plot-label na">XZ 纵截面强度分布 (y=0)</div>
+        <div class="plot-div" id="plotNAxz"></div>
+      </div>
+      <div class="plot-cell">
+        <div class="plot-label na">轴上强度 I(0,z) 及束腰演化 w(z)</div>
+        <div class="plot-div" id="plotNAaxial"></div>
+      </div>
+      <div class="plot-cell">
+        <div class="plot-label na">三维纵截面曲面 I(x,z)</div>
+        <div class="plot-div" id="plotNA3d"></div>
+      </div>
+      <div class="plot-cell">
+        <div class="plot-label na">YZ 纵截面强度分布 (x=0)</div>
+        <div class="plot-div" id="plotNAyz"></div>
+      </div>
+    </div>
+
+  </main>
+</div>
+
+<script>
+// ══════════════════════════════════════════════
+//  Utilities
+// ══════════════════════════════════════════════
+function linspace(a, b, n) {
+  const arr = [], step = (b - a) / (n - 1);
+  for (let i = 0; i < n; i++) arr.push(a + i * step);
+  return arr;
+}
+
+const DARK = {
+  paper_bgcolor: '#0d1117',
+  plot_bgcolor:  '#0d1117',
+  font: { color: '#e6edf3', size: 11 },
+  margin: { t: 36, r: 16, b: 48, l: 56 }
+};
+
+// ══════════════════════════════════════════════
+//  Tab switching
+// ══════════════════════════════════════════════
+let currentTab = 'na';
+function switchTab(tab) {
+  currentTab = tab;
+  document.getElementById('tab-free').classList.toggle('active', tab === 'free');
+  document.getElementById('tab-na').classList.toggle('active', tab === 'na');
+  document.getElementById('free-params').style.display = tab === 'free' ? 'flex' : 'none';
+  document.getElementById('free-params').style.flexDirection = 'column';
+  document.getElementById('na-params').style.display = tab === 'na' ? 'flex' : 'none';
+  document.getElementById('grid-free').style.display = tab === 'free' ? 'grid' : 'none';
+  document.getElementById('grid-na').style.display   = tab === 'na'   ? 'grid' : 'none';
+  if (tab === 'free') {
+    updateFree();
+  } else {
+    // apply current preset to sync sliders & card, then update plots
+    applyPreset(activePreset);
+  }
+}
+
+// ══════════════════════════════════════════════
+//  FREE PROPAGATION
+// ══════════════════════════════════════════════
+function getFreeParams() {
+  return {
+    w0:  parseFloat(document.getElementById('sl-w0').value),
+    lam: parseFloat(document.getElementById('sl-lam').value),
+    z:   parseFloat(document.getElementById('sl-z').value),
+    I0:  parseFloat(document.getElementById('sl-i0').value),
+    eps: parseFloat(document.getElementById('sl-eps').value),
+    m2:  parseFloat(document.getElementById('sl-m2f').value),
+    res: parseInt(document.getElementById('sl-res').value),
+    rng: parseFloat(document.getElementById('sl-rng').value),
+    cmap: document.querySelector('#cmap-grid .cmap-btn.active')?.dataset.cmap || 'Hot'
+  };
+}
+
+function computeFreeBeam(p) {
+  const lam_um = p.lam * 1e-3;
+  const z_um   = p.z * 1e3;
+  const M2     = p.m2;
+  // Ideal Rayleigh range (M²=1)
+  const zR0    = Math.PI * p.w0 * p.w0 / lam_um;
+  // Effective (real) Rayleigh range with M²
+  const zR     = zR0 / M2;
+  // w(z) with M²: w0 * sqrt(1 + (M²·z/zR0)²) = w0 * sqrt(1 + (z/zR)²)
+  const wz     = p.w0 * Math.sqrt(1 + (z_um / zR) ** 2);
+  const wx = wz, wy = wz * p.eps;
+  const half = p.rng * Math.max(wx, wy);
+  const xs = linspace(-half, half, p.res);
+  const ys = linspace(-half, half, p.res);
+  const Z = [];
+  for (let j = 0; j < p.res; j++) {
+    const row = [];
+    for (let i = 0; i < p.res; i++) {
+      const x = xs[i], y = ys[j];
+      row.push(p.I0 * (p.w0/wx) * (p.w0/wy) *
+               Math.exp(-2*x*x/(wx*wx) - 2*y*y/(wy*wy)));
+    }
+    Z.push(row);
+  }
+  const Irad = xs.map(x => p.I0*(p.w0/wx)*(p.w0/wy)*Math.exp(-2*x*x/(wx*wx)));
+  return { xs, ys, Z, Irad, wx, wy, wz, zR, zR0 };
+}
+
+function updateFree() {
+  const p = getFreeParams();
+  const d = computeFreeBeam(p);
+
+  // 2D heatmap
+  Plotly.react('plot2d', [{
+    type:'heatmap', x:d.xs, y:d.ys, z:d.Z,
+    colorscale:p.cmap, showscale:true, zsmooth:'best',
+    colorbar:{ title:{text:'I (a.u.)',side:'right'}, thickness:14, len:.85, tickfont:{size:10} }
+  }], {
+    ...DARK,
+    xaxis:{ title:'x (μm)', gridcolor:'#21262d', zeroline:false },
+    yaxis:{ title:'y (μm)', gridcolor:'#21262d', zeroline:false, scaleanchor:'x' },
+    margin:{t:36,r:80,b:48,l:56}
+  }, { responsive:true, displayModeBar:false });
+
+  // Radial profile
+  const peak = Math.max(...d.Irad);
+  Plotly.react('plotProfile', [
+    { type:'scatter', mode:'lines', x:d.xs, y:d.Irad,
+      line:{color:'#58a6ff',width:2.5}, name:'I(x,y=0)' },
+    { type:'scatter', mode:'lines',
+      x:[d.xs[0],d.xs[d.xs.length-1]], y:[peak*Math.exp(-2),peak*Math.exp(-2)],
+      line:{color:'#bc8cff',width:1.5,dash:'dash'}, name:'1/e² 强度' },
+    { type:'scatter', mode:'lines', x:[d.wx,d.wx], y:[0,peak*1.05],
+      line:{color:'#3fb950',width:1.5,dash:'dot'}, name:'w(z)' },
+    { type:'scatter', mode:'lines', x:[-d.wx,-d.wx], y:[0,peak*1.05],
+      line:{color:'#3fb950',width:1.5,dash:'dot'}, showlegend:false }
+  ], {
+    ...DARK,
+    xaxis:{ title:'x (μm)', gridcolor:'#21262d', zeroline:true, zerolinecolor:'#30363d' },
+    yaxis:{ title:'I (a.u.)', gridcolor:'#21262d', rangemode:'tozero' },
+    legend:{ x:.62, y:.95, bgcolor:'rgba(0,0,0,0)', font:{size:10} }
+  }, { responsive:true, displayModeBar:false });
+
+  // 3D surface
+  Plotly.react('plot3dSurface', [{
+    type:'surface', x:d.xs, y:d.ys, z:d.Z, colorscale:p.cmap, showscale:false,
+    lighting:{ambient:.6,diffuse:.8,specular:.3,roughness:.5},
+    lightposition:{x:1000,y:1000,z:2000}
+  }], {
+    ...DARK,
+    scene:{
+      xaxis:{title:'x (μm)',gridcolor:'#21262d',backgroundcolor:'#0d1117',color:'#8b949e'},
+      yaxis:{title:'y (μm)',gridcolor:'#21262d',backgroundcolor:'#0d1117',color:'#8b949e'},
+      zaxis:{title:'I (a.u.)',gridcolor:'#21262d',backgroundcolor:'#0d1117',color:'#8b949e'},
+      bgcolor:'#0d1117', camera:{eye:{x:1.5,y:-1.5,z:1.2}}
+    },
+    margin:{t:36,r:16,b:16,l:16}
+  }, { responsive:true, displayModeBar:false });
+
+  // 3D topo
+  Plotly.react('plot3dTopo', [{
+    type:'surface', x:d.xs, y:d.ys, z:d.Z, colorscale:p.cmap, showscale:true, opacity:.88,
+    colorbar:{thickness:12,len:.7,tickfont:{size:9},title:{text:'I',side:'right'}},
+    contours:{ z:{show:true,usecolormap:true,highlightcolor:'#fff',project:{z:true}}, x:{show:false}, y:{show:false} },
+    lighting:{ambient:.5,diffuse:.9,specular:.4,roughness:.4},
+    lightposition:{x:-1000,y:2000,z:3000}
+  }], {
+    ...DARK,
+    scene:{
+      xaxis:{title:'x (μm)',gridcolor:'#21262d',backgroundcolor:'#0d1117',color:'#8b949e'},
+      yaxis:{title:'y (μm)',gridcolor:'#21262d',backgroundcolor:'#0d1117',color:'#8b949e'},
+      zaxis:{title:'I (a.u.)',gridcolor:'#21262d',backgroundcolor:'#0d1117',color:'#8b949e'},
+      bgcolor:'#0d1117', camera:{eye:{x:1.4,y:-1.8,z:1.5}}
+    },
+    margin:{t:36,r:80,b:16,l:16}
+  }, { responsive:true, displayModeBar:false });
+
+  // update info
+  const lam_um = p.lam*1e-3;
+  const zR_mm  = d.zR * 1e-3;
+  const zR0_mm = d.zR0 * 1e-3;
+  document.getElementById('info-zr-f').textContent   = zR_mm.toFixed(3)  + ' mm';
+  document.getElementById('info-zr0-f').textContent  = zR0_mm.toFixed(3) + ' mm';
+  document.getElementById('info-wz-f').textContent   = d.wz.toFixed(2)   + ' μm';
+  document.getElementById('info-div-f').textContent  = (p.m2*lam_um/(Math.PI*p.w0)*1e3).toFixed(3) + ' mrad';
+  document.getElementById('info-bpp-f').textContent  = (p.m2*lam_um/Math.PI*1e3).toFixed(3) + ' mm·mrad';
+}
+
+// ══════════════════════════════════════════════
+//  NA FOCUSED SECTION
+// ══════════════════════════════════════════════
+function getNAParams() {
+  return {
+    NA:   parseFloat(document.getElementById('sl-na').value),
+    n:    parseFloat(document.getElementById('sl-n').value),
+    win:  parseFloat(document.getElementById('sl-win').value),   // mm
+    lam:  parseFloat(document.getElementById('sl-lam2').value),  // nm
+    I0:   parseFloat(document.getElementById('sl-i0na').value),
+    m2:   parseFloat(document.getElementById('sl-m2na').value),
+    zrng: parseFloat(document.getElementById('sl-zrng').value),
+    rrng: parseFloat(document.getElementById('sl-rrng').value),
+    res:  parseInt(document.getElementById('sl-nares').value),
+    cmap: document.querySelector('#cmap-grid-na .cmap-btn.active')?.dataset.cmap || 'Hot'
+  };
+}
+
+function computeNABeam(p) {
+  // All in μm
+  const lam_um = p.lam * 1e-3;
+  const M2     = p.m2;
+  // Focused beam waist with M²: w_f = M² * λ / (π * NA/n)
+  const wf = M2 * lam_um / (Math.PI * p.NA / p.n);     // μm
+  // Ideal Rayleigh range (M²=1 reference)
+  const zR0 = Math.PI * wf * wf * p.n / (M2 * lam_um); // μm  (= π*wf²*n / (M²*λ))
+  // Effective Rayleigh range = zR0 (already accounts for M² via wf)
+  // w(z) = wf * sqrt(1 + (z/zR0)²)
+  const zR = zR0;
+
+  const zHalf = p.zrng * zR;
+  const rHalf = p.rrng * wf;
+  const res   = p.res;
+
+  const zs = linspace(-zHalf, zHalf, res);  // μm
+  const xs = linspace(-rHalf, rHalf, res);  // μm
+
+  // XZ plane (y=0): I(x,z)
+  // Plotly heatmap: z[row][col] -> (y[row], x[col])
+  // We want x-axis = z (propagation), y-axis = x (transverse)
+  // So outer index = x (y-axis), inner index = z (x-axis)
+  const ys = linspace(-rHalf, rHalf, res);
+  const Ixz = [];
+  for (let i = 0; i < res; i++) {          // i -> xs (y-axis of plot)
+    const row = [];
+    const xval = xs[i];
+    for (let j = 0; j < res; j++) {        // j -> zs (x-axis of plot)
+      const wz = wf * Math.sqrt(1 + (zs[j]/zR)**2);
+      row.push(p.I0 * (wf/wz)**2 * Math.exp(-2*xval*xval/(wz*wz)));
+    }
+    Ixz.push(row);
+  }
+
+  // YZ plane (x=0): I(y,z)
+  // outer index = y (y-axis of plot), inner index = z (x-axis of plot)
+  const Iyz = [];
+  for (let i = 0; i < res; i++) {          // i -> ys (y-axis of plot)
+    const row = [];
+    const yval = ys[i];
+    for (let j = 0; j < res; j++) {        // j -> zs (x-axis of plot)
+      const wz = wf * Math.sqrt(1 + (zs[j]/zR)**2);
+      row.push(p.I0 * (wf/wz)**2 * Math.exp(-2*yval*yval/(wz*wz)));
+    }
+    Iyz.push(row);
+  }
+
+  // Axial intensity I(0,z)
+  const Iaxial = zs.map(z => p.I0 / (1 + (z/zR)**2));
+
+  // Beam waist evolution w(z)
+  const wEvol = zs.map(z => wf * Math.sqrt(1 + (z/zR)**2));
+
+  return { xs, ys, zs, Ixz, Iyz, Iaxial, wEvol, wf, zR, zR0 };
+}
+
+function updateNA() {
+  const p = getNAParams();
+  const d = computeNABeam(p);
+
+  const zs_mm = d.zs.map(v => v * 1e-3);   // μm → mm for display
+  const xs_um = d.xs;
+  const ys_um = d.ys;
+
+  // ── XZ heatmap ──
+  Plotly.react('plotNAxz', [
+    {
+      type:'heatmap', x:zs_mm, y:xs_um, z:d.Ixz,
+      colorscale:p.cmap, showscale:true, zsmooth:'best',
+      colorbar:{ title:{text:'I (a.u.)',side:'right'}, thickness:14, len:.85, tickfont:{size:10} }
+    },
+    // beam waist envelope +w(z)
+    {
+      type:'scatter', mode:'lines',
+      x:zs_mm, y:d.wEvol,
+      line:{color:'#3fb950',width:1.8,dash:'dash'},
+      name:'+w(z)'
+    },
+    // beam waist envelope -w(z)
+    {
+      type:'scatter', mode:'lines',
+      x:zs_mm, y:d.wEvol.map(v=>-v),
+      line:{color:'#3fb950',width:1.8,dash:'dash'},
+      name:'−w(z)'
+    },
+    // 1/e² boundary (same as w(z) for Gaussian, shown separately for clarity)
+    {
+      type:'scatter', mode:'lines',
+      x:[zs_mm[0],zs_mm[zs_mm.length-1]], y:[0,0],
+      line:{color:'#ffffff44',width:1,dash:'dot'},
+      name:'光轴', showlegend:true
+    }
+  ], {
+    ...DARK,
+    xaxis:{ title:'z (mm)', gridcolor:'#21262d', zeroline:true, zerolinecolor:'#ffffff33' },
+    yaxis:{ title:'x (μm)', gridcolor:'#21262d', zeroline:false },
+    legend:{ x:.01, y:.99, bgcolor:'rgba(0,0,0,.4)', font:{size:9} },
+    margin:{t:36,r:80,b:48,l:60}
+  }, { responsive:true, displayModeBar:false });
+
+  // ── Axial intensity + beam waist (dual y-axis) ──
+  Plotly.react('plotNAaxial', [
+    {
+      type:'scatter', mode:'lines',
+      x:zs_mm, y:d.Iaxial,
+      line:{color:'#f0883e',width:2.5},
+      name:'I(0,z)', yaxis:'y'
+    },
+    {
+      type:'scatter', mode:'lines',
+      x:zs_mm, y:d.wEvol,
+      line:{color:'#3fb950',width:2,dash:'dash'},
+      name:'w(z)', yaxis:'y2'
+    },
+    // Rayleigh range markers
+    {
+      type:'scatter', mode:'lines',
+      x:[d.zR*1e-3, d.zR*1e-3], y:[0, p.I0],
+      line:{color:'#bc8cff',width:1.5,dash:'dot'},
+      name:'+z_R', yaxis:'y'
+    },
+    {
+      type:'scatter', mode:'lines',
+      x:[-d.zR*1e-3, -d.zR*1e-3], y:[0, p.I0],
+      line:{color:'#bc8cff',width:1.5,dash:'dot'},
+      name:'−z_R', yaxis:'y'
+    },
+    // I=0.5*I0 line
+    {
+      type:'scatter', mode:'lines',
+      x:[zs_mm[0],zs_mm[zs_mm.length-1]], y:[p.I0*0.5, p.I0*0.5],
+      line:{color:'#f0883e66',width:1.2,dash:'dash'},
+      name:'I₀/2', yaxis:'y'
+    }
+  ], {
+    ...DARK,
+    xaxis:{ title:'z (mm)', gridcolor:'#21262d', zeroline:true, zerolinecolor:'#ffffff33' },
+    yaxis:{ title:'I(0,z) (a.u.)', gridcolor:'#21262d', rangemode:'tozero', color:'#f0883e' },
+    yaxis2:{ title:'w(z) (μm)', overlaying:'y', side:'right', color:'#3fb950',
+              rangemode:'tozero', showgrid:false, tickfont:{color:'#3fb950'} },
+    legend:{ x:.55, y:.95, bgcolor:'rgba(0,0,0,.4)', font:{size:9} },
+    margin:{t:36,r:70,b:48,l:60}
+  }, { responsive:true, displayModeBar:false });
+
+  // ── 3D surface I(x,z) ──
+  Plotly.react('plotNA3d', [{
+    type:'surface',
+    x:zs_mm, y:xs_um, z:d.Ixz,
+    colorscale:p.cmap, showscale:true, opacity:.92,
+    colorbar:{thickness:12,len:.7,tickfont:{size:9},title:{text:'I',side:'right'}},
+    contours:{
+      z:{show:true, usecolormap:true, highlightcolor:'#fff', project:{z:true}},
+      x:{show:false}, y:{show:false}
+    },
+    lighting:{ambient:.55,diffuse:.85,specular:.35,roughness:.45},
+    lightposition:{x:500,y:-2000,z:3000}
+  }], {
+    ...DARK,
+    scene:{
+      xaxis:{title:'z (mm)',gridcolor:'#21262d',backgroundcolor:'#0d1117',color:'#8b949e'},
+      yaxis:{title:'x (μm)',gridcolor:'#21262d',backgroundcolor:'#0d1117',color:'#8b949e'},
+      zaxis:{title:'I (a.u.)',gridcolor:'#21262d',backgroundcolor:'#0d1117',color:'#8b949e'},
+      bgcolor:'#0d1117',
+      camera:{eye:{x:1.6,y:-1.4,z:1.3}}
+    },
+    margin:{t:36,r:80,b:16,l:16}
+  }, { responsive:true, displayModeBar:false });
+
+  // ── YZ heatmap ──
+  Plotly.react('plotNAyz', [
+    {
+      type:'heatmap', x:zs_mm, y:ys_um, z:d.Iyz,
+      colorscale:p.cmap, showscale:true, zsmooth:'best',
+      colorbar:{ title:{text:'I (a.u.)',side:'right'}, thickness:14, len:.85, tickfont:{size:10} }
+    },
+    {
+      type:'scatter', mode:'lines',
+      x:zs_mm, y:d.wEvol,
+      line:{color:'#3fb950',width:1.8,dash:'dash'},
+      name:'+w(z)'
+    },
+    {
+      type:'scatter', mode:'lines',
+      x:zs_mm, y:d.wEvol.map(v=>-v),
+      line:{color:'#3fb950',width:1.8,dash:'dash'},
+      name:'−w(z)'
+    }
+  ], {
+    ...DARK,
+    xaxis:{ title:'z (mm)', gridcolor:'#21262d', zeroline:true, zerolinecolor:'#ffffff33' },
+    yaxis:{ title:'y (μm)', gridcolor:'#21262d', zeroline:false },
+    legend:{ x:.01, y:.99, bgcolor:'rgba(0,0,0,.4)', font:{size:9} },
+    margin:{t:36,r:80,b:48,l:60}
+  }, { responsive:true, displayModeBar:false });
+
+  // update NA info
+  document.getElementById('info-wf').textContent    = d.wf.toFixed(3)        + ' μm';
+  document.getElementById('info-zRna').textContent  = (d.zR*1e-3).toFixed(4)  + ' mm';
+  document.getElementById('info-dof').textContent   = (2*d.zR*1e-3).toFixed(4) + ' mm';
+  document.getElementById('info-theta').textContent = (p.NA/p.n*1e3).toFixed(2) + ' mrad';
+  document.getElementById('info-bppna').textContent = (p.m2*p.lam*1e-3/Math.PI*1e3).toFixed(3) + ' mm·mrad';
+}
+
+// ══════════════════════════════════════════════
+//  Colormap selectors
+// ══════════════════════════════════════════════
+document.getElementById('cmap-grid').addEventListener('click', e => {
+  const btn = e.target.closest('.cmap-btn');
+  if (!btn) return;
+  document.querySelectorAll('#cmap-grid .cmap-btn').forEach(b => b.classList.remove('active'));
+  btn.classList.add('active');
+  updateFree();
+});
+document.getElementById('cmap-grid-na').addEventListener('click', e => {
+  const btn = e.target.closest('.cmap-btn');
+  if (!btn) return;
+  document.querySelectorAll('#cmap-grid-na .cmap-btn').forEach(b => b.classList.remove('active'));
+  btn.classList.add('active');
+  updateNA();
+});
+
+// ══════════════════════════════════════════════
+//  Info panels (injected)
+// ══════════════════════════════════════════════
+document.getElementById('free-info-placeholder').innerHTML = `
+  <div class="section-title">实时参数</div>
+  <div class="param-group" style="display:grid;grid-template-columns:1fr 1fr;gap:8px;">
+    <div style="font-size:.76rem;color:var(--text-muted);">z_Rᴹ（实际）</div>
+    <div style="font-size:.76rem;color:var(--accent);font-family:monospace;" id="info-zr-f">—</div>
+    <div style="font-size:.76rem;color:var(--text-muted);">z_R₀（理想 M²=1）</div>
+    <div style="font-size:.76rem;color:var(--accent);font-family:monospace;" id="info-zr0-f">—</div>
+    <div style="font-size:.76rem;color:var(--text-muted);">束腰半径 w(z)</div>
+    <div style="font-size:.76rem;color:var(--accent);font-family:monospace;" id="info-wz-f">—</div>
+    <div style="font-size:.76rem;color:var(--text-muted);">远场发散角 θ</div>
+    <div style="font-size:.76rem;color:var(--accent);font-family:monospace;" id="info-div-f">—</div>
+    <div style="font-size:.76rem;color:var(--text-muted);">BPP = M²·λ/π</div>
+    <div style="font-size:.76rem;color:var(--accent);font-family:monospace;" id="info-bpp-f">—</div>
+  </div>`;
+
+document.getElementById('na-info-placeholder').innerHTML = `
+  <div class="section-title na">聚焦实时参数</div>
+  <div class="param-group na-group" style="display:grid;grid-template-columns:1fr 1fr;gap:8px;">
+    <div style="font-size:.76rem;color:var(--text-muted);">焦点束腰 w_f</div>
+    <div style="font-size:.76rem;color:var(--accent3);font-family:monospace;" id="info-wf">—</div>
+    <div style="font-size:.76rem;color:var(--text-muted);">z_Rᴹ（实际）</div>
+    <div style="font-size:.76rem;color:var(--accent3);font-family:monospace;" id="info-zRna">—</div>
+    <div style="font-size:.76rem;color:var(--text-muted);">焦深 DOF (2z_Rᴹ)</div>
+    <div style="font-size:.76rem;color:var(--accent3);font-family:monospace;" id="info-dof">—</div>
+    <div style="font-size:.76rem;color:var(--text-muted);">收敛/发散半角 θ = NA/n</div>
+    <div style="font-size:.76rem;color:var(--accent3);font-family:monospace;" id="info-theta">—</div>
+    <div style="font-size:.76rem;color:var(--text-muted);">BPP = M²·λ/π</div>
+    <div style="font-size:.76rem;color:var(--accent3);font-family:monospace;" id="info-bppna">—</div>
+  </div>`;
+
+// ══════════════════════════════════════════════
+//  Init
+// ══════════════════════════════════════════════
+// ════════════════════════════════════════════
+//  Preset Cases
+// ════════════════════════════════════════════
+const PRESETS = [
+  { label: 'NA 0.22', na: 0.22, lam: 1035, m2: 1.2, n: 1.0, I0: 1.0, win: 2.0 },
+  { label: 'NA 0.32', na: 0.32, lam: 1035, m2: 1.2, n: 1.0, I0: 1.0, win: 2.0 },
+  { label: 'NA 0.42', na: 0.42, lam: 1035, m2: 1.2, n: 1.0, I0: 1.0, win: 2.0 }
+];
+
+let activePreset = 0;
+
+function applyPreset(idx) {
+  activePreset = idx;
+  const c = PRESETS[idx];
+
+  function setSlider(id, lblId, val, decimals) {
+    const el = document.getElementById(id);
+    if (el) el.value = val;
+    const lbl = document.getElementById(lblId);
+    if (lbl) lbl.textContent = decimals === 0 ? Math.round(val) : val.toFixed(decimals);
+  }
+  setSlider('sl-na',   'lbl-na',   c.na,  2);
+  setSlider('sl-lam2', 'lbl-lam2', c.lam, 0);
+  setSlider('sl-m2na', 'lbl-m2na', c.m2,  2);
+  setSlider('sl-n',    'lbl-n',    c.n,   2);
+  setSlider('sl-i0na', 'lbl-i0na', c.I0,  1);
+  setSlider('sl-win',  'lbl-win',  c.win, 1);
+
+  // update button highlight
+  PRESETS.forEach((_, i) => {
+    const btn = document.getElementById('preset-' + i);
+    if (btn) btn.classList.toggle('active', i === idx);
+  });
+
+  // compute derived params
+  const lam_um = c.lam * 1e-3;
+  const wf_um  = c.m2 * lam_um * c.n / (Math.PI * c.na);
+  const zR_um  = Math.PI * wf_um * wf_um * c.n / (c.m2 * lam_um);
+  const dof_um = 2 * zR_um;
+  const theta  = c.na / c.n * 1e3;
+  const bpp    = c.m2 * lam_um / Math.PI * 1e3;
+
+  const card = document.getElementById('preset-card');
+  if (card) {
+    card.innerHTML =
+      '<span style="color:var(--accent3);font-weight:700;">' + c.label + '</span>' +
+      '&nbsp;&nbsp;λ=' + c.lam + ' nm&nbsp;&nbsp;M²=' + c.m2.toFixed(1) + '<br/>' +
+      '<span style="color:var(--text);">w_f</span>&nbsp;=&nbsp;' +
+      '<span style="color:var(--accent3);font-family:monospace;">' + wf_um.toFixed(3) + ' μm</span>' +
+      '&emsp;<span style="color:var(--text);">z_Rᴹ</span>&nbsp;=&nbsp;' +
+      '<span style="color:var(--accent3);font-family:monospace;">' + zR_um.toFixed(2) + ' μm</span><br/>' +
+      '<span style="color:var(--text);">DOF</span>&nbsp;=&nbsp;' +
+      '<span style="color:var(--accent3);font-family:monospace;">' + dof_um.toFixed(2) + ' μm</span>' +
+      '&emsp;<span style="color:var(--text);">θ</span>&nbsp;=&nbsp;' +
+      '<span style="color:var(--accent3);font-family:monospace;">' + theta.toFixed(1) + ' mrad</span><br/>' +
+      '<span style="color:var(--text-muted);">BPP = ' + bpp.toFixed(3) + ' mm·mrad</span>';
+  }
+
+  updateNA();
+}
+
+function renderQuickRef() {
+  const cases = [
+    { na: 0.22, lam_nm: 1035, m2: 1.2, n: 1.0 },
+    { na: 0.32, lam_nm: 1035, m2: 1.2, n: 1.0 },
+    { na: 0.42, lam_nm: 1035, m2: 1.2, n: 1.0 }
+  ];
+  const rows = cases.map(c => {
+    const lam_um = c.lam_nm * 1e-3;
+    const wf_um  = c.m2 * lam_um * c.n / (Math.PI * c.na);
+    const zR_um  = Math.PI * wf_um * wf_um * c.n / (c.m2 * lam_um);
+    const dof_um = 2 * zR_um;
+    const theta_mrad = c.na / c.n * 1e3;  // theta = NA/n (M2 already absorbed into w_f)
+    return `<tr>
+      <td>NA\u00a0${c.na.toFixed(2)}</td>
+      <td>${wf_um.toFixed(3)}\u00a0\u03bcm</td>
+      <td>${zR_um.toFixed(2)}\u00a0\u03bcm</td>
+      <td>${dof_um.toFixed(2)}\u00a0\u03bcm</td>
+      <td>${theta_mrad.toFixed(1)}\u00a0mrad</td>
+    </tr>`;
+  });
+  const bpp = (1.2 * 1035e-3 / Math.PI * 1e3).toFixed(3);
+  document.getElementById('quick-ref-table').innerHTML =
+    '<table style="width:100%;border-collapse:collapse;font-size:.72rem;">'
+    + '<thead><tr style="color:var(--accent3);border-bottom:1px solid #f0883e44;">'
+    + '<th style="text-align:left;padding:5px 3px;">NA</th>'
+    + '<th style="text-align:right;padding:5px 3px;">w_f</th>'
+    + '<th style="text-align:right;padding:5px 3px;">z_R\u1d39</th>'
+    + '<th style="text-align:right;padding:5px 3px;">DOF</th>'
+    + '<th style="text-align:right;padding:5px 3px;">&theta;</th>'
+    + '</tr></thead>'
+    + '<tbody style="color:var(--text);">' + rows.join('') + '</tbody>'
+    + '<tfoot><tr style="color:var(--text-muted);border-top:1px solid #30363d;">'
+    + '<td colspan="5" style="padding:5px 3px;font-size:.68rem;line-height:1.6;">'
+    + '\u03bb=1035\u00a0nm &nbsp;&middot;&nbsp; M\u00b2=1.2 &nbsp;&middot;&nbsp; n=1.0<br/>'
+    + 'BPP\u00a0=\u00a0' + bpp + '\u00a0mm\u00b7mrad'
+    + '</td></tr></tfoot></table>'
+    + '<style>#quick-ref-table tbody tr:hover td{background:#f0883e11;}'
+    + '#quick-ref-table td{padding:5px 3px;border-bottom:1px solid #21262d;}</style>';
+}
+
+window.addEventListener('load', () => {
+  // Default to NA focused section
+  document.getElementById('free-params').style.display = 'none';
+  document.getElementById('na-params').style.display = 'flex';
+  document.getElementById('na-params').style.flexDirection = 'column';
+  document.getElementById('grid-free').style.display = 'none';
+  document.getElementById('grid-na').style.display = 'grid';
+  renderQuickRef();
+  applyPreset(0);
+});
+
+window.addEventListener('resize', () => {
+  const ids = currentTab === 'free'
+    ? ['plot2d','plotProfile','plot3dSurface','plot3dTopo']
+    : ['plotNAxz','plotNAaxial','plotNA3d','plotNAyz'];
+  ids.forEach(id => {
+    const el = document.getElementById(id);
+    if (el) Plotly.Plots.resize(el);
+  });
+});
+</script>
+</body>
+</html>
