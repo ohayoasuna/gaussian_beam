@@ -305,6 +305,34 @@
 
     <!-- ── Free propagation params ── -->
     <div id="free-params">
+
+      <!-- Preset tabs for free propagation -->
+      <div>
+        <div class="section-title">预设方案 (λ=1035 nm, M²=1.2, z=0)</div>
+        <div style="display:flex;gap:5px;">
+          <button class="preset-btn" id="fpreset-0" onclick="applyFreePreset(0)">
+            NA 0.22
+          </button>
+          <button class="preset-btn" id="fpreset-1" onclick="applyFreePreset(1)">
+            NA 0.32
+          </button>
+          <button class="preset-btn" id="fpreset-2" onclick="applyFreePreset(2)">
+            NA 0.42
+          </button>
+        </div>
+        <div id="fpreset-card" style="
+          margin-top:8px;
+          background:#0d1117;
+          border:1px solid #58a6ff44;
+          border-left:3px solid var(--accent);
+          border-radius:8px;
+          padding:10px 12px;
+          font-size:.74rem;
+          color:var(--text-muted);
+          line-height:1.8;
+        ">点击预设方案加载对应聚焦束腰参数</div>
+      </div>
+
       <div>
         <div class="section-title">光束参数</div>
         <div class="param-group">
@@ -1069,6 +1097,66 @@ function applyPreset(idx) {
   }
 
   updateNA();
+}
+
+// ════════════════════════════════════════════
+//  Free Propagation Presets
+// ════════════════════════════════════════════
+let activeFreePreset = -1;
+
+function applyFreePreset(idx) {
+  activeFreePreset = idx;
+  const c = PRESETS[idx];
+
+  // Compute focused beam waist w_f from NA preset
+  const lam_um = c.lam * 1e-3;
+  const wf_um  = c.m2 * lam_um * c.n / (Math.PI * c.na);
+  const zR_um  = Math.PI * wf_um * wf_um * c.n / (c.m2 * lam_um);
+  const dof_um = 2 * zR_um;
+  const theta  = c.na / c.n * 1e3;
+  const bpp    = c.m2 * lam_um / Math.PI * 1e3;
+
+  // Clamp w_f to slider range [0.5, 200] μm
+  const w0_val = Math.min(200, Math.max(0.5, +wf_um.toFixed(1)));
+
+  // Update free propagation sliders
+  function setSlider(id, lblId, val, fmt) {
+    const el = document.getElementById(id);
+    if (el) el.value = val;
+    const lbl = document.getElementById(lblId);
+    if (lbl) lbl.textContent = fmt(val);
+  }
+  setSlider('sl-w0',  'lbl-w0',  w0_val,   v => (+v).toFixed(1));
+  setSlider('sl-lam', 'lbl-lam', c.lam,    v => Math.round(v));
+  setSlider('sl-z',   'lbl-z',   0,        v => (+v).toFixed(1));  // z=0: beam waist
+  setSlider('sl-m2f', 'lbl-m2f', c.m2,     v => (+v).toFixed(2));
+  setSlider('sl-i0',  'lbl-i0',  1.0,      v => (+v).toFixed(1));
+  setSlider('sl-eps', 'lbl-eps', 1.0,      v => (+v).toFixed(2));
+
+  // Update button highlight
+  [0,1,2].forEach(i => {
+    const btn = document.getElementById('fpreset-' + i);
+    if (btn) btn.classList.toggle('active', i === idx);
+  });
+
+  // Update info card
+  const card = document.getElementById('fpreset-card');
+  if (card) {
+    card.innerHTML =
+      '<span style="color:var(--accent);font-weight:700;">' + c.label + ' 聚焦束腰</span>' +
+      '&nbsp;&nbsp;λ=' + c.lam + ' nm&nbsp;&nbsp;M²=' + c.m2.toFixed(1) + '<br/>' +
+      '<span style="color:var(--text);">w_f → w₀</span>&nbsp;=&nbsp;' +
+      '<span style="color:var(--accent);font-family:monospace;">' + w0_val.toFixed(1) + ' μm</span>' +
+      '&emsp;<span style="color:var(--text);">z_Rᴹ</span>&nbsp;=&nbsp;' +
+      '<span style="color:var(--accent);font-family:monospace;">' + zR_um.toFixed(2) + ' μm</span><br/>' +
+      '<span style="color:var(--text);">DOF</span>&nbsp;=&nbsp;' +
+      '<span style="color:var(--accent);font-family:monospace;">' + dof_um.toFixed(2) + ' μm</span>' +
+      '&emsp;<span style="color:var(--text);">θ</span>&nbsp;=&nbsp;' +
+      '<span style="color:var(--accent);font-family:monospace;">' + theta.toFixed(1) + ' mrad</span><br/>' +
+      '<span style="color:var(--text-muted);">z=0（束腰位置）&nbsp;&middot;&nbsp;BPP = ' + bpp.toFixed(3) + ' mm·mrad</span>';
+  }
+
+  updateFree();
 }
 
 function renderQuickRef() {
